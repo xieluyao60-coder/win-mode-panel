@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Device Control</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="./telegram-web-app.js"></script>
   <style>
     :root {
       --bg: var(--tg-theme-bg-color, #0f1115);
@@ -286,7 +286,17 @@
         return;
       }
 
-      await new Promise(resolve => bm.init(resolve));
+      if (tg.isVersionAtLeast && !tg.isVersionAtLeast("7.2")) {
+        setBadge("客户端版本过旧", "err");
+        setStatus("当前 Telegram WebApp 版本（" + (tg.version || "?") + "）低于 7.2，不支持 BiometricManager，请更新 iOS Telegram。");
+        return;
+      }
+      if (!bm.isInited) {
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, 4000);
+          bm.init(() => { clearTimeout(t); resolve(); });
+        });
+      }
       const devIdShort = bm.deviceId ? bm.deviceId.slice(0, 8) + "…" : "unknown";
       devInfoEl.innerHTML = `Device: <code class="inline">${devIdShort}</code> · Type: <code class="inline">${bm.biometricType || "none"}</code>`;
 
