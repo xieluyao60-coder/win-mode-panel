@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Device Control</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #0f1115);
+      --card: var(--tg-theme-secondary-bg-color, #181c23);
+      --text: var(--tg-theme-text-color, #f4f6fa);
+      --hint: var(--tg-theme-hint-color, #8e98a8);
+      --accent: var(--tg-theme-button-color, #3b82f6);
+      --accent-text: var(--tg-theme-button-text-color, #ffffff);
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 16px 14px 28px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59,130,246,0.16);
+      color: #60a5fa;
+      font-weight: 600;
+    }
+    .badge.ok { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .badge.warn { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .badge.err { background: rgba(239,68,68,0.16); color: #f87171; }
+    .status-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--hint);
+      margin-bottom: 16px;
+    }
+    .status-box strong { color: var(--text); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+      color: var(--text);
+      padding: 14px 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); opacity: 0.85; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn .ico { font-size: 20px; line-height: 1.1; }
+    .btn .lbl { font-size: 15px; font-weight: 650; }
+    .btn .sub { font-size: 12px; color: var(--hint); }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: transparent;
+      grid-column: span 2;
+      align-items: center;
+      text-align: center;
+      padding: 15px;
+    }
+    .btn.primary .sub { color: rgba(255,255,255,0.82); }
+    .btn.wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 12px; }
+    .btn.danger {
+      background: rgba(239,68,68,0.12);
+      border-color: rgba(239,68,68,0.35);
+      color: #fca5a5;
+    }
+    .btn.danger .sub { color: #f87171; }
+    .section-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--hint);
+      margin: 14px 2px 8px;
+      font-weight: 600;
+    }
+    .hidden { display: none !important; }
+    .foot {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--hint);
+    }
+    code.inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      background: rgba(255,255,255,0.07);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">设备总控面板</div>
+    <div id="bioBadge" class="badge">初始化中…</div>
+  </div>
+
+  <div id="statusBox" class="status-box">
+    正在检测本机生物识别（Face ID / Touch ID）与硬件密钥状态…
+  </div>
+
+  <!-- Enrollment Card (shown only when opened with ?enroll=... or ?code=...) -->
+  <div id="enrollView" class="hidden">
+    <div class="grid">
+      <button id="btnEnroll" class="btn primary">
+        <span class="ico">🔐</span>
+        <span class="lbl">刷 Face ID 绑定此手机为唯一遥控器</span>
+        <span class="sub">将 256-bit 密钥写入本机安全芯片（绝不云同步）</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Permission prompt card -->
+  <div id="permView" class="hidden">
+    <div class="grid">
+      <button id="btnReqPerm" class="btn primary">
+        <span class="ico">🪪</span>
+        <span class="lbl">允许使用本机 Face ID / Touch ID</span>
+        <span class="sub">仅用于本地硬件密钥解锁，Telegram 无法跨设备同步</span>
+      </button>
+      <button id="btnOpenSettings" class="btn wide hidden">
+        <span class="ico">⚙️</span>
+        <div>
+          <div class="lbl">打开 Telegram 生物识别设置</div>
+          <div class="sub">若之前误点拒绝，请在此重新开启权限</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Control Panel -->
+  <div id="controlView" class="hidden">
+    <div class="section-title">运行模式切换（需 Face ID 签名确认）</div>
+    <div class="grid">
+      <button class="btn" data-action="mode:daily">
+        <span class="ico">💻</span>
+        <span class="lbl">日常工作</span>
+        <span class="sub">均衡散热 · 恢复桌面</span>
+      </button>
+      <button class="btn" data-action="mode:draw">
+        <span class="ico">🎨</span>
+        <span class="lbl">生图 / DSH</span>
+        <span class="sub">4070 满血 · Qwen+DSH</span>
+      </button>
+      <button class="btn" data-action="mode:sauce">
+        <span class="ico">🔍</span>
+        <span class="lbl">搜漫 / 搜番</span>
+        <span class="sub">SourceServer + 搜源Bot</span>
+      </button>
+      <button class="btn" data-action="mode:eco">
+        <span class="ico">🌙</span>
+        <span class="lbl">最低功耗待机</span>
+        <span class="sub">静音 ~2W · 立刻熄屏</span>
+      </button>
+      <button class="btn" data-action="mode:dev">
+        <span class="ico">⚡</span>
+        <span class="lbl">GPU 开发模式</span>
+        <span class="sub">清空桌面 · 留显存给 WSL2</span>
+      </button>
+      <button class="btn" data-action="status">
+        <span class="ico">📊</span>
+        <span class="lbl">实时状态体检</span>
+        <span class="sub">GPU功耗 · 温度 · 安全日志</span>
+      </button>
+    </div>
+
+    <div class="section-title">应急安全熔断（需 Face ID 二次确认）</div>
+    <div class="grid">
+      <button class="btn danger wide" data-action="killswitch:wan-only">
+        <span class="ico">🛑</span>
+        <div>
+          <div class="lbl">熔断公网 SSH (22992)</div>
+          <div class="sub">关公网端口 + 清 DuckDNS + 踢外部会话（保留回家内网 22）</div>
+        </div>
+      </button>
+      <button class="btn danger wide" data-action="killswitch:lockdown">
+        <span class="ico">☢️</span>
+        <div>
+          <div class="lbl">核弹锁死（吊销全部 SSH 公钥）</div>
+          <div class="sub">仅限怀疑私钥泄露时使用：清空公钥并彻底停用 sshd</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <div class="foot">
+    纯静态零密钥页面 · 签名仅在手机本地芯片完成 · 60s 防重放<br/>
+    <span id="devInfo"></span>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const badgeEl = document.getElementById("bioBadge");
+    const statusEl = document.getElementById("statusBox");
+    const enrollView = document.getElementById("enrollView");
+    const permView = document.getElementById("permView");
+    const controlView = document.getElementById("controlView");
+    const btnOpenSettings = document.getElementById("btnOpenSettings");
+    const devInfoEl = document.getElementById("devInfo");
+
+    const params = new URLSearchParams(location.search);
+    const enrollCode = (params.get("enroll") || "").trim();
+
+    function setBadge(text, cls) {
+      badgeEl.textContent = text;
+      badgeEl.className = "badge " + (cls || "");
+    }
+    function setStatus(html) {
+      statusEl.innerHTML = html;
+    }
+    function setButtonsEnabled(enabled) {
+      document.querySelectorAll("button").forEach(b => b.disabled = !enabled);
+    }
+
+    function randomHex(bytes) {
+      const arr = new Uint8Array(bytes);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hmacSha256Hex(keyStr, msgStr) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        "raw", enc.encode(keyStr),
+        { name: "HMAC", hash: "SHA-256" },
+        false, ["sign"]
+      );
+      const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msgStr));
+      return Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function bioCall(method, ...args) {
+      return new Promise((resolve) => {
+        try {
+          tg.BiometricManager[method](...args, (...cbArgs) => resolve(cbArgs));
+        } catch (e) {
+          resolve([false, String(e)]);
+        }
+      });
+    }
+
+    async function init() {
+      if (!tg) {
+        setBadge("非 Telegram 环境", "err");
+        setStatus("请在 <strong>iPhone Telegram</strong> 对话框底部按钮中打开本控制台。");
+        return;
+      }
+      tg.ready();
+      tg.expand();
+
+      const bm = tg.BiometricManager;
+      if (!bm) {
+        setBadge("客户端版本过旧", "err");
+        setStatus("当前 Telegram 客户端不支持 <strong>BiometricManager</strong>，请升级到最新版 iOS Telegram。");
+        return;
+      }
+
+      await new Promise(resolve => bm.init(resolve));
+      const devIdShort = bm.deviceId ? bm.deviceId.slice(0, 8) + "…" : "unknown";
+      devInfoEl.innerHTML = `Device: <code class="inline">${devIdShort}</code> · Type: <code class="inline">${bm.biometricType || "none"}</code>`;
+
+      if (!bm.isBiometricAvailable) {
+        setBadge("不支持生物识别", "err");
+        setStatus("当前设备不支持 Face ID / Touch ID（电脑版 Telegram 已自动拦截）。<strong>请务必使用已绑定的 iPhone 打开。</strong>");
+        return;
+      }
+
+      if (!bm.isAccessGranted) {
+        setBadge("等待授权 Face ID", "warn");
+        permView.classList.remove("hidden");
+        if (bm.isAccessRequested) {
+          btnOpenSettings.classList.remove("hidden");
+          setStatus("你之前拒绝了 Face ID 权限，请点击下方「打开 Telegram 生物识别设置」重新开启后，重新打开面板。");
+        } else {
+          setStatus("首次使用需要授权 Telegram 调用本机 <strong>Face ID / Touch ID</strong> 以保护硬件密钥。");
+        }
+        return;
+      }
+
+      // Access granted
+      if (enrollCode) {
+        setBadge("首次绑定模式", "warn");
+        setStatus("点击下方按钮刷 <strong>Face ID</strong>，把随机 256-bit 硬件密钥写入你这台 iPhone 本地安全区，并向家里 Windows 完成唯一设备绑定。");
+        enrollView.classList.remove("hidden");
+        return;
+      }
+
+      if (!bm.isBiometricTokenSaved) {
+        setBadge("本机未绑定", "err");
+        setStatus(
+          "🔒 <strong>此设备没有绑定硬件密钥，无法控制电脑。</strong><br/>" +
+          "如果这是你本人的新手机，请先在 Telegram 里向总控 Bot 发送 <code class=\"inline\">/bind</code> 获取一次性绑定按钮。"
+        );
+        return;
+      }
+
+      setBadge("Face ID 就绪", "ok");
+      setStatus("已检测到本机硬件密钥。点击任意操作后将弹出 <strong>Face ID 刷脸确认</strong>，验签通过立即执行。");
+      controlView.classList.remove("hidden");
+    }
+
+    document.getElementById("btnReqPerm").addEventListener("click", async () => {
+      const [granted] = await bioCall("requestAccess", { reason: "用于本地 Face ID 保护远程电脑控制密钥" });
+      if (granted) {
+        permView.classList.add("hidden");
+        init();
+      } else {
+        btnOpenSettings.classList.remove("hidden");
+        setStatus("未获得 Face ID 权限。请点下方「打开设置」手动开启后重进。");
+      }
+    });
+
+    btnOpenSettings.addEventListener("click", () => {
+      tg.BiometricManager.openSettings();
+    });
+
+    document.getElementById("btnEnroll").addEventListener("click", async () => {
+      setButtonsEnabled(false);
+      setBadge("等待 Face ID…", "warn");
+      const [authOk] = await bioCall("authenticate", { reason: "刷 Face ID 绑定此 iPhone 为唯一控制设备" });
+      if (!authOk) {
+        setBadge("已取消", "warn");
+        setButtonsEnabled(true);
+        return;
+      }
+      const secret = randomHex(32); // 256-bit device-local secret
+      const [saved] = await bioCall("updateBiometricToken", secret);
+      if (!saved) {
+        setBadge("写入失败", "err");
+        setStatus("无法将密钥写入本机安全区，请确认已在系统设置开启 Face ID 并重试。");
+        setButtonsEnabled(true);
+        return;
+      }
+      const payload = {
+        v: 1,
+        op: "enroll",
+        code: enrollCode,
+        device_id: tg.BiometricManager.deviceId || "",
+        secret: secret,
+        ts: Math.floor(Date.now() / 1000)
+      };
+      setBadge("正在提交绑定…", "ok");
+      tg.sendData(JSON.stringify(payload));
+    });
+
+    document.querySelectorAll("[data-action]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const action = btn.getAttribute("data-action");
+        const label = btn.querySelector(".lbl").textContent.trim();
+
+        if (action.startsWith("killswitch:")) {
+          const okConfirm = confirm(`高危确认：确定执行【${label}】吗？执行后将立即切断公网 SSH 入口！`);
+          if (!okConfirm) return;
+        }
+
+        setButtonsEnabled(false);
+        setBadge("请刷 Face ID…", "warn");
+        const [authOk, secret] = await bioCall("authenticate", { reason: `刷 Face ID 确认执行：${label}` });
+        if (!authOk || !secret) {
+          setBadge("Face ID 未通过", "err");
+          setStatus("生物识别已取消或未读取到本机密钥，操作未发送。");
+          setButtonsEnabled(true);
+          return;
+        }
+
+        const ts = Math.floor(Date.now() / 1000);
+        const nonce = randomHex(12);
+        const deviceId = tg.BiometricManager.deviceId || "";
+        const canonical = `v1|${action}|${ts}|${nonce}|${deviceId}`;
+        const sig = await hmacSha256Hex(secret, canonical);
+
+        const payload = {
+          v: 1,
+          op: "cmd",
+          action: action,
+          ts: ts,
+          nonce: nonce,
+          device_id: deviceId,
+          sig: sig
+        };
+        setBadge("签名已发送", "ok");
+        tg.sendData(JSON.stringify(payload));
+      });
+    });
+
+    init();
+  </script>
+</body>
+</html>
